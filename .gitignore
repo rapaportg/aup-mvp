@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Runtime data (SQLite DB — not committed; use migrations instead)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Keys — NEVER commit private keys
+keys/
+*.pem
+*.key
+
+# Environment
+.env
+# .env.example is committed (it has no secrets)
+
+# Testing / tooling
+.pytest_cache/
+.hypothesis/
+pytest-cache-files-*/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo

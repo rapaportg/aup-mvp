@@ -1,0 +1,75 @@
+version: "3.9"
+
+# ──────────────────────────────────────────────
+# AUP local dev stack
+# Usage:
+#   docker compose up            → single self-hosted node
+#   docker compose --profile managed up  → + CockroachDB for managed mode
+# ──────────────────────────────────────────────
+
+services:
+
+  # ── Self-hosted AUP node (Alice) ───────────────
+  aup-alice:
+    build: .
+    container_name: aup-alice
+    ports:
+      - "8000:8000"
+    environment:
+      AUP_PRINCIPAL_ID: "did:web:localhost%3A8000"
+      AUP_STORAGE_URL: "sqlite+aiosqlite:////data/alice.db"
+      AUP_SIGNING_KEY_FILE: "/keys/alice_ed25519.pem"
+      AUP_LOG_LEVEL: "INFO"
+      LITELLM_MODEL: "${LITELLM_MODEL:-openai/gpt-4o-mini}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+    volumes:
+      - alice-data:/data
+      - alice-keys:/keys
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── Self-hosted AUP node (Bob) ─────────────────
+  aup-bob:
+    build: .
+    container_name: aup-bob
+    ports:
+      - "8001:8000"
+    environment:
+      AUP_PRINCIPAL_ID: "did:web:localhost%3A8001"
+      AUP_STORAGE_URL: "sqlite+aiosqlite:////data/bob.db"
+      AUP_SIGNING_KEY_FILE: "/keys/bob_ed25519.pem"
+      AUP_LOG_LEVEL: "INFO"
+      LITELLM_MODEL: "${LITELLM_MODEL:-openai/gpt-4o-mini}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+    volumes:
+      - bob-data:/data
+      - bob-keys:/keys
+
+  # ── CockroachDB — managed-mode storage backend ─
+  cockroachdb:
+    image: cockroachdb/cockroach:latest-v24.1
+    profiles: ["managed"]
+    container_name: aup-crdb
+    command: start-single-node --insecure
+    ports:
+      - "26257:26257"
+      - "8080:8080"     # CockroachDB console
+    volumes:
+      - crdb-data:/cockroach/cockroach-data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health?ready=1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  alice-data:
+  alice-keys:
+  bob-data:
+  bob-keys:
+  crdb-data:

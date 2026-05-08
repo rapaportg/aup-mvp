@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aup"
+version = "0.1.0"
+description = "Agentic Understanding Protocol — Reference Implementation"
+requires-python = ">=3.11"
+dependencies = [
+    # Storage
+    "sqlalchemy>=2.0",
+    "aiosqlite>=0.19",          # async SQLite driver
+    "alembic>=1.13",            # schema migrations
+
+    # Cryptography / identity
+    "cryptography>=42.0",       # Ed25519 signing, AES-GCM encryption
+    "pynacl>=1.5",              # libsodium bindings (signing, box)
+    "base58>=2.1",              # multibase key encoding for DID Documents
+    "python-multibase>=1.0",    # DID / multibase encoding
+
+    # Network / transport
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.29",
+    "httpx>=0.27",              # async HTTP client for inter-agent calls
+    "pydantic>=2.7",            # schema validation throughout
+
+    # Agent runtime
+    "litellm>=1.40",            # model-agnostic LLM calls (OpenAI, Anthropic, …)
+    "langgraph>=0.1",           # stateful agent graph execution
+    "langchain-core>=0.2",      # tool abstractions, message types
+
+    # Observability
+    "structlog>=24.0",          # structured logging → audit trail
+    "opentelemetry-sdk>=1.24",  # tracing
+]
+
+[project.optional-dependencies]
+managed = [
+    # Swap in for the self-hosted SQLite storage layer
+    "asyncpg>=0.29",            # async Postgres driver (CockroachDB-compatible)
+    "sqlalchemy[asyncio]>=2.0",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "hypothesis>=6.100",        # property-based testing for protocol invariants
+    "httpx>=0.27",              # test client
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
