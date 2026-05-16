@@ -16,6 +16,7 @@ from typing import AsyncIterator, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
 
 from .models import (
     AuditEvent,
@@ -276,6 +277,52 @@ class GraphStore:
             },
         )
         return grant
+
+    async def list_bundles(
+        self,
+        session: AsyncSession,
+        principal_id: str,
+    ) -> list[Bundle]:
+        result = await session.execute(
+            select(Bundle)
+            .options(selectinload(Bundle.members))
+            .where(Bundle.principal_id == principal_id)
+            .order_by(Bundle.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def get_bundle(self, session: AsyncSession, bundle_id: str) -> Optional[Bundle]:
+        result = await session.execute(
+            select(Bundle)
+            .options(selectinload(Bundle.members).selectinload(BundleMember.claim))
+            .where(Bundle.id == bundle_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_grants_for_bundle(
+        self, session: AsyncSession, bundle_id: str
+    ) -> list[Grant]:
+        result = await session.execute(
+            select(Grant).where(Grant.bundle_id == bundle_id).order_by(Grant.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def list_grants(
+        self,
+        session: AsyncSession,
+        issuer_principal_id: str,
+    ) -> list[Grant]:
+        result = await session.execute(
+            select(Grant).where(Grant.issuer_principal_id == issuer_principal_id)
+            .order_by(Grant.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+    async def is_grant_revoked(self, session: AsyncSession, grant_id: str) -> bool:
+        result = await session.execute(
+            select(GrantRevocation.id).where(GrantRevocation.grant_id == grant_id).limit(1)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def revoke_grant(
         self,

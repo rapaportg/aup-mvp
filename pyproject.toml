@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     # Storage
     "sqlalchemy>=2.0",
+    "greenlet>=3.0",            # required by sqlalchemy.ext.asyncio
     "aiosqlite>=0.19",          # async SQLite driver
     "alembic>=1.13",            # schema migrations
 
@@ -17,7 +18,6 @@ dependencies = [
     "cryptography>=42.0",       # Ed25519 signing, AES-GCM encryption
     "pynacl>=1.5",              # libsodium bindings (signing, box)
     "base58>=2.1",              # multibase key encoding for DID Documents
-    "python-multibase>=1.0",    # DID / multibase encoding
 
     # Network / transport
     "fastapi>=0.111",

@@ -40,7 +40,8 @@ fi
 
 # ── 5. Defaults (overridden by .env) ─────────────────────────────────────
 export AUP_PRINCIPAL_ID="${AUP_PRINCIPAL_ID:-did:web:localhost%3A$PORT}"
-export AUP_STORAGE_URL="${AUP_STORAGE_URL:-sqlite+aiosqlite:///$(mktemp -d)/aup.db}"
+mkdir -p "$SCRIPT_DIR/data"
+export AUP_STORAGE_URL="${AUP_STORAGE_URL:-sqlite+aiosqlite:///$SCRIPT_DIR/data/aup.db}"
 export AUP_SIGNING_KEY_FILE="${AUP_SIGNING_KEY_FILE:-$KEY_FILE}"
 export AUP_LOG_LEVEL="${AUP_LOG_LEVEL:-INFO}"
 export LITELLM_MODEL="${LITELLM_MODEL:-anthropic/claude-haiku-4-5-20251001}"
