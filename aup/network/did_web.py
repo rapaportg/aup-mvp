@@ -151,7 +151,11 @@ class DIDWebResolver:
         else:
             path = "/.well-known/did.json"
 
-        return f"https://{domain}{path}"
+        # Local-development escape hatch: allow HTTP for localhost / 127.0.0.1
+        # so two-node demos work without TLS. Production did:web is HTTPS-only.
+        host_only = domain.split(":", 1)[0]
+        scheme = "http" if host_only in ("localhost", "127.0.0.1") else "https"
+        return f"{scheme}://{domain}{path}"
 
     async def resolve(self, did: str) -> Optional[DIDDocument]:
         if did in self._cache:

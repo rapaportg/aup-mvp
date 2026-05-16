@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>AUP Node — Test Console</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+  .tab-active { background: #1e293b; color: white; }
+  .card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; }
+  .pill { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+<header class="bg-slate-900 text-white px-6 py-3 flex justify-between items-center">
+  <div>
+    <div class="text-lg font-semibold">AUP Node — Test Console</div>
+    <div class="text-xs text-slate-400" id="principalLabel">loading…</div>
+  </div>
+  <div class="text-xs text-slate-400" id="healthLabel">checking…</div>
+</header>
+
+<nav class="bg-slate-800 text-slate-200 px-4 flex gap-1 text-sm">
+  <button class="tab px-4 py-2 tab-active" data-tab="claims">Claims</button>
+  <button class="tab px-4 py-2" data-tab="bundles">Bundles</button>
+  <button class="tab px-4 py-2" data-tab="grants">Grants</button>
+  <button class="tab px-4 py-2" data-tab="exchanges">Exchanges</button>
+  <button class="tab px-4 py-2" data-tab="audit">Audit</button>
+  <button class="tab px-4 py-2" data-tab="identity">Identity</button>
+  <button class="tab px-4 py-2" data-tab="network">Network</button>
+  <button class="tab px-4 py-2" data-tab="settings">Settings</button>
+</nav>
+
+<main class="p-6 max-w-6xl mx-auto space-y-6">
+
+  <!-- CLAIMS ──────────────────────────────────────────── -->
+  <section data-panel="claims" class="space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Create claim</h2>
+      <form id="claimForm" class="grid grid-cols-2 gap-3 text-sm">
+        <label class="col-span-2">
+          Gloss (the assertion text)
+          <textarea name="gloss" required rows="2" class="w-full border rounded px-2 py-1 mt-1"></textarea>
+        </label>
+        <label>Modality
+          <select name="modality" class="w-full border rounded px-2 py-1 mt-1">
+            <option>assertive</option><option>hypothetical</option>
+            <option>assumption</option><option>referential</option>
+          </select>
+        </label>
+        <label>Epistemic method
+          <select name="epistemic_method" class="w-full border rounded px-2 py-1 mt-1">
+            <option>observed</option>
+            <option>retrieved-from-tool</option>
+            <option>inferred-deductive</option>
+            <option>inferred-abductive</option>
+            <option>inferred-analogical</option>
+            <option>stipulated</option>
+          </select>
+        </label>
+        <label>Confidence (0–1)
+          <input name="confidence_point" type="number" min="0" max="1" step="0.05" value="0.8" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label>Stability
+          <select name="stability" class="w-full border rounded px-2 py-1 mt-1">
+            <option>robust</option><option>fragile</option><option>speculative</option>
+          </select>
+        </label>
+        <label class="col-span-2">Source description
+          <input name="source_description" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label class="col-span-2">Tool call ID
+          <input name="tool_call_id" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label class="col-span-2">Input claim IDs (comma-separated)
+          <input name="input_claim_ids" placeholder="for inferred-* methods" class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs" />
+        </label>
+        <label class="col-span-2">Stipulation note
+          <input name="stipulation_note" placeholder="for stipulated method" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <div id="claimHint" class="col-span-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1"></div>
+        <div class="col-span-2">
+          <button class="bg-slate-900 text-white px-4 py-2 rounded text-sm">Create claim</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Generate a claim with the LLM agent</h2>
+      <p class="text-xs text-slate-500 mb-3">
+        Send a context paragraph to the runtime LLM (governed by <code>LITELLM_MODEL</code>) and have it produce a structured claim.
+        Optionally tick claims in the table below to ground the inference; the LLM may then return an <code>inferred-*</code> method citing them.
+        Requires the relevant provider key (e.g. <code>ANTHROPIC_API_KEY</code>) in the server's environment.
+      </p>
+      <form id="inferForm" class="grid grid-cols-1 gap-3 text-sm">
+        <textarea name="context" rows="3" required placeholder="Free-text context — observations, premises, anything for the agent to reason from"
+          class="w-full border rounded px-2 py-1"></textarea>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-500" id="inferInputsLabel">No input claims selected.</span>
+          <button class="bg-emerald-700 text-white px-4 py-2 rounded text-sm">Generate claim</button>
+        </div>
+      </form>
+      <div id="inferResult" class="mt-3 hidden border rounded bg-emerald-50 p-3 text-sm"></div>
+    </div>
+
+    <div class="card">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold text-slate-900">Claims</h2>
+        <button id="refreshClaims" class="text-sm text-blue-600">refresh</button>
+      </div>
+      <table class="w-full text-sm">
+        <thead class="text-left text-slate-500 border-b">
+          <tr><th class="py-1"><input type="checkbox" id="claimsAll" /></th><th>Gloss</th><th>Modality</th><th>Method</th><th>Conf.</th><th>Status</th><th>ID</th></tr>
+        </thead>
+        <tbody id="claimsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- BUNDLES ─────────────────────────────────────────── -->
+  <section data-panel="bundles" class="hidden space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Create bundle from selected claims</h2>
+      <p class="text-xs text-slate-500 mb-3">Tick claims in the Claims tab, then submit here.</p>
+      <form id="bundleForm" class="grid grid-cols-2 gap-3 text-sm">
+        <label>Mode
+          <select name="mode" class="w-full border rounded px-2 py-1 mt-1">
+            <option>assertive</option><option>exploratory</option><option>referential</option>
+          </select>
+        </label>
+        <label>Label
+          <input name="label" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label class="col-span-2">Description
+          <input name="description" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <div class="col-span-2 text-xs text-slate-500" id="selectedClaimsLabel">No claims selected.</div>
+        <div class="col-span-2">
+          <button class="bg-slate-900 text-white px-4 py-2 rounded text-sm">Create bundle</button>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold text-slate-900">All bundles</h2>
+        <button id="refreshBundles" class="text-sm text-blue-600">refresh</button>
+      </div>
+      <table class="w-full text-sm">
+        <thead class="text-left text-slate-500 border-b">
+          <tr><th class="py-1">Label</th><th>Mode</th><th>Members</th><th>Created</th><th>ID</th><th></th></tr>
+        </thead>
+        <tbody id="bundleBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- GRANTS ──────────────────────────────────────────── -->
+  <section data-panel="grants" class="hidden space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Issue grant</h2>
+      <form id="grantForm" class="grid grid-cols-2 gap-3 text-sm">
+        <label class="col-span-2">Audience principal ID
+          <input name="audience_principal_id" required placeholder="did:web:localhost%3A8001" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label class="col-span-2">Bundle ID
+          <input name="bundle_id" required class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs" />
+        </label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="can_read" checked /> can_read</label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="can_integrate" /> can_integrate</label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="can_derive" /> can_derive</label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="can_reshare" /> can_reshare</label>
+        <label>Purpose
+          <input name="purpose" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label>Valid until (ISO 8601)
+          <input name="valid_until" placeholder="2026-12-31T23:59:59Z" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label>Depth limit
+          <input name="depth_limit" type="number" min="0" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <div class="col-span-2">
+          <button class="bg-slate-900 text-white px-4 py-2 rounded text-sm">Issue grant</button>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold text-slate-900">All grants</h2>
+        <button id="refreshGrants" class="text-sm text-blue-600">refresh</button>
+      </div>
+      <table class="w-full text-sm">
+        <thead class="text-left text-slate-500 border-b">
+          <tr><th class="py-1">Audience</th><th>Bundle</th><th>Caps</th><th>Purpose</th><th>Expires</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody id="grantBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- EXCHANGES ──────────────────────────────────────── -->
+  <section data-panel="exchanges" class="hidden space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Initiate exchange</h2>
+      <form id="exchangeForm" class="grid grid-cols-2 gap-3 text-sm">
+        <label class="col-span-2">Counterparty ID
+          <input name="counterparty_id" required placeholder="did:web:localhost%3A8001" class="w-full border rounded px-2 py-1 mt-1" />
+        </label>
+        <label>Bundle ID
+          <input name="bundle_id" required class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs" />
+        </label>
+        <label>Grant ID
+          <input name="grant_id" required class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs" />
+        </label>
+        <label class="col-span-2">Concept stubs (JSON array)
+          <textarea name="concept_stubs" rows="3" class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs">[]</textarea>
+        </label>
+        <div class="col-span-2">
+          <button class="bg-slate-900 text-white px-4 py-2 rounded text-sm">Initiate</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- AUDIT ──────────────────────────────────────────── -->
+  <section data-panel="audit" class="hidden space-y-6">
+    <div class="card">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold text-slate-900">Audit log</h2>
+        <button id="refreshAudit" class="text-sm text-blue-600">refresh</button>
+      </div>
+      <div id="auditBody" class="space-y-2 text-sm font-mono"></div>
+    </div>
+  </section>
+
+  <!-- IDENTITY ──────────────────────────────────────── -->
+  <section data-panel="identity" class="hidden space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Health</h2>
+      <pre id="healthOut" class="text-xs bg-slate-50 p-3 rounded border"></pre>
+    </div>
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">DID Document</h2>
+      <pre id="didOut" class="text-xs bg-slate-50 p-3 rounded border"></pre>
+    </div>
+  </section>
+
+  <!-- NETWORK ──────────────────────────────────────── -->
+  <section data-panel="network" class="hidden space-y-6">
+    <div class="card">
+      <div class="flex justify-between items-center mb-3">
+        <div>
+          <h2 class="font-semibold text-slate-900">Network log</h2>
+          <p class="text-xs text-slate-500">Every fetch the UI makes to the backend, newest first. Click an entry to expand.</p>
+        </div>
+        <div class="space-x-2">
+          <label class="text-xs text-slate-600"><input type="checkbox" id="logAutoScroll" checked /> auto-scroll</label>
+          <button id="clearLog" class="text-sm text-rose-600">clear</button>
+        </div>
+      </div>
+      <div id="netLog" class="space-y-1 text-xs font-mono max-h-[600px] overflow-auto"></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS ─────────────────────────────────────── -->
+  <section data-panel="settings" class="hidden space-y-6">
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Backend connection</h2>
+      <p class="text-xs text-slate-500 mb-3">
+        The UI sends every request to <code id="resolvedBase" class="bg-slate-100 px-1 rounded">…</code>.
+        By default this is the same origin the page was loaded from (relative URLs).
+        Override below if you're loading the HTML from a file:// URL or a different host.
+      </p>
+      <form id="settingsForm" class="grid grid-cols-2 gap-3 text-sm">
+        <label class="col-span-2">API base URL
+          <input id="apiBase" name="apiBase" placeholder="(empty = use current origin)" class="w-full border rounded px-2 py-1 mt-1 font-mono text-xs" />
+        </label>
+        <div class="col-span-2 flex gap-2">
+          <button type="submit" class="bg-slate-900 text-white px-4 py-2 rounded text-sm">Save</button>
+          <button type="button" id="testConn" class="bg-emerald-700 text-white px-4 py-2 rounded text-sm">Test connection</button>
+          <button type="button" id="resetSettings" class="bg-slate-200 text-slate-700 px-4 py-2 rounded text-sm">Reset</button>
+        </div>
+      </form>
+      <div id="connStatus" class="mt-3 text-xs"></div>
+    </div>
+    <div class="card">
+      <h2 class="font-semibold text-slate-900 mb-3">Session info</h2>
+      <table class="text-sm">
+        <tr><td class="pr-4 text-slate-500 py-1">Page origin</td><td class="font-mono" id="sessOrigin"></td></tr>
+        <tr><td class="pr-4 text-slate-500 py-1">Effective API base</td><td class="font-mono" id="sessBase"></td></tr>
+        <tr><td class="pr-4 text-slate-500 py-1">Principal (from /health)</td><td class="font-mono" id="sessPrincipal">—</td></tr>
+        <tr><td class="pr-4 text-slate-500 py-1">Requests made</td><td class="font-mono" id="sessReqCount">0</td></tr>
+        <tr><td class="pr-4 text-slate-500 py-1">Failures</td><td class="font-mono" id="sessFailCount">0</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-4 right-4 hidden bg-slate-900 text-white px-4 py-2 rounded shadow text-sm max-w-md break-words"></div>
+</main>
+
+<script>
+const $ = (sel, root=document) => root.querySelector(sel);
+const $$ = (sel, root=document) => [...root.querySelectorAll(sel)];
+
+const selectedClaims = new Set();
+
+function toast(msg, ok=true) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = `fixed bottom-4 right-4 px-4 py-2 rounded shadow text-sm max-w-md break-words text-white ${ok ? "bg-slate-900" : "bg-rose-700"}`;
+  setTimeout(() => t.classList.add("hidden"), 4000);
+  t.classList.remove("hidden");
+}
+
+// ── Settings (API base URL) ──────────────────────────
+const LS_KEY = "aup.apiBase";
+function getApiBase() {
+  return (localStorage.getItem(LS_KEY) || "").replace(/\/+$/, "");
+}
+function resolveUrl(path) {
+  const base = getApiBase();
+  if (base) return base + (path.startsWith("/") ? path : "/" + path);
+  return path; // same-origin relative
+}
+
+// ── Network log (in-memory, capped) ──────────────────
+const LOG_MAX = 200;
+const netLog = [];
+let reqCount = 0, failCount = 0;
+
+function addLog(entry) {
+  netLog.unshift(entry);
+  if (netLog.length > LOG_MAX) netLog.pop();
+  reqCount++;
+  if (!entry.ok) failCount++;
+  $("#sessReqCount").textContent = reqCount;
+  $("#sessFailCount").textContent = failCount;
+  renderNetLog();
+}
+function renderNetLog() {
+  const el = $("#netLog");
+  if (!el) return;
+  if (!netLog.length) { el.innerHTML = "<div class='text-slate-500'>No requests yet.</div>"; return; }
+  el.innerHTML = netLog.map((e, i) => {
+    const statusColor = e.error ? "text-rose-600" : (e.status >= 400 ? "text-amber-600" : "text-emerald-700");
+    const pillBg = e.method === "GET" ? "bg-blue-100 text-blue-800"
+                 : e.method === "POST" ? "bg-emerald-100 text-emerald-800"
+                 : e.method === "DELETE" ? "bg-rose-100 text-rose-800"
+                 : "bg-slate-200 text-slate-800";
+    return `
+      <details class="border rounded bg-slate-50">
+        <summary class="cursor-pointer px-2 py-1 flex justify-between items-center hover:bg-slate-100">
+          <span>
+            <span class="text-slate-400">${e.time}</span>
+            <span class="pill ${pillBg} ml-2">${e.method}</span>
+            <span class="ml-2">${escapeHtml(e.url)}</span>
+          </span>
+          <span class="${statusColor}">${e.error ? "ERROR" : e.status} <span class="text-slate-400">${e.ms}ms</span></span>
+        </summary>
+        <div class="px-3 py-2 border-t bg-white space-y-2">
+          ${e.reqBody ? `<div><div class="text-slate-500 text-[10px] uppercase">request body</div><pre>${escapeHtml(e.reqBody)}</pre></div>` : ""}
+          ${e.resBody !== undefined ? `<div><div class="text-slate-500 text-[10px] uppercase">response</div><pre>${escapeHtml(e.resBody)}</pre></div>` : ""}
+          ${e.error ? `<div class="text-rose-600">${escapeHtml(e.error)}</div>` : ""}
+        </div>
+      </details>`;
+  }).join("");
+  if ($("#logAutoScroll")?.checked) el.scrollTop = 0;
+}
+
+async function api(method, path, body) {
+  const url = resolveUrl(path);
+  const opts = { method, headers: {} };
+  let reqBodyStr;
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    reqBodyStr = JSON.stringify(body, null, 2);
+    opts.body = reqBodyStr;
+  }
+  const t0 = performance.now();
+  const time = new Date().toLocaleTimeString();
+  try {
+    const res = await fetch(url, opts);
+    const ms = Math.round(performance.now() - t0);
+    const text = await res.text();
+    let data; try { data = JSON.parse(text); } catch { data = text; }
+    addLog({
+      time, method, url, status: res.status, ms,
+      ok: res.ok,
+      reqBody: reqBodyStr,
+      resBody: typeof data === "string" ? data : JSON.stringify(data, null, 2),
+    });
+    if (!res.ok) {
+      const err = (data && data.detail) || text || res.statusText;
+      throw new Error(`${res.status} ${typeof err === "string" ? err : JSON.stringify(err)}`);
+    }
+    return data;
+  } catch (err) {
+    if (!netLog[0] || netLog[0].time !== time) {
+      addLog({ time, method, url, status: 0, ms: Math.round(performance.now() - t0), ok: false, reqBody: reqBodyStr, error: err.message });
+    }
+    throw err;
+  }
+}
+
+// ── Tabs ─────────────────────────────────────────────
+$$(".tab").forEach(btn => btn.onclick = () => {
+  $$(".tab").forEach(b => b.classList.remove("tab-active"));
+  btn.classList.add("tab-active");
+  const name = btn.dataset.tab;
+  $$("section[data-panel]").forEach(s => s.classList.toggle("hidden", s.dataset.panel !== name));
+  if (name === "audit") loadAudit();
+  if (name === "identity") loadIdentity();
+  if (name === "bundles") loadBundles();
+  if (name === "grants") loadGrants();
+  if (name === "network") renderNetLog();
+  if (name === "settings") loadSettings();
+});
+
+// ── Health / identity ────────────────────────────────
+async function loadHealth() {
+  try {
+    const h = await api("GET", "/health");
+    $("#principalLabel").textContent = h.principal_id;
+    $("#healthLabel").textContent = "● healthy";
+    $("#healthLabel").className = "text-xs text-emerald-400";
+  } catch (e) {
+    $("#healthLabel").textContent = "● unreachable";
+    $("#healthLabel").className = "text-xs text-rose-400";
+  }
+}
+async function loadIdentity() {
+  try { $("#healthOut").textContent = JSON.stringify(await api("GET", "/health"), null, 2); } catch(e) { $("#healthOut").textContent = e.message; }
+  try { $("#didOut").textContent = JSON.stringify(await api("GET", "/.well-known/did.json"), null, 2); } catch(e) { $("#didOut").textContent = e.message; }
+}
+
+// ── Claims ───────────────────────────────────────────
+async function loadClaims() {
+  try {
+    const claims = await api("GET", "/principal/claims");
+    const body = $("#claimsBody");
+    body.innerHTML = "";
+    for (const c of claims) {
+      const tr = document.createElement("tr");
+      tr.className = "border-b hover:bg-slate-50";
+      tr.innerHTML = `
+        <td class="py-1"><input type="checkbox" data-claim-id="${c.id}" ${selectedClaims.has(c.id) ? "checked" : ""}/></td>
+        <td class="py-1 max-w-md truncate" title="${escapeHtml(c.gloss)}">${escapeHtml(c.gloss)}</td>
+        <td>${c.modality}</td>
+        <td>${c.epistemic_method}</td>
+        <td>${c.confidence_point}</td>
+        <td><span class="pill bg-slate-200">${c.status}</span></td>
+        <td class="font-mono text-xs text-slate-500">${c.id.slice(0,8)}</td>`;
+      tr.querySelector("input").onchange = (e) => {
+        if (e.target.checked) selectedClaims.add(c.id); else selectedClaims.delete(c.id);
+        updateSelectedLabel();
+      };
+      body.appendChild(tr);
+    }
+    updateSelectedLabel();
+  } catch (e) { toast(e.message, false); }
+}
+function updateSelectedLabel() {
+  const msg = selectedClaims.size
+    ? `${selectedClaims.size} claim(s) selected: ${[...selectedClaims].map(id=>id.slice(0,8)).join(", ")}`
+    : "No claims selected.";
+  $("#selectedClaimsLabel").textContent = msg;
+  const inferLabel = $("#inferInputsLabel");
+  if (inferLabel) inferLabel.textContent = selectedClaims.size
+    ? `${selectedClaims.size} input claim(s): ${[...selectedClaims].map(id=>id.slice(0,8)).join(", ")}`
+    : "No input claims selected (the agent will produce a free-standing claim).";
+}
+$("#claimsAll").onchange = (e) => {
+  $$("#claimsBody input[type=checkbox]").forEach(cb => {
+    cb.checked = e.target.checked;
+    const id = cb.dataset.claimId;
+    if (e.target.checked) selectedClaims.add(id); else selectedClaims.delete(id);
+  });
+  updateSelectedLabel();
+};
+$("#refreshClaims").onclick = loadClaims;
+const METHOD_HINTS = {
+  "observed": "Requires source_description (or tool_call_id).",
+  "retrieved-from-tool": "Requires tool_call_id (or source_description).",
+  "inferred-deductive": "Requires at least one input claim ID.",
+  "inferred-abductive": "Requires at least one input claim ID.",
+  "inferred-analogical": "Requires at least one input claim ID.",
+  "stipulated": "Requires a stipulation note.",
+};
+function updateClaimHint() {
+  const m = $("#claimForm select[name=epistemic_method]").value;
+  $("#claimHint").textContent = METHOD_HINTS[m] || "";
+}
+$("#claimForm select[name=epistemic_method]").addEventListener("change", updateClaimHint);
+updateClaimHint();
+
+$("#claimForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = {
+    gloss: f.get("gloss"),
+    modality: f.get("modality"),
+    epistemic_method: f.get("epistemic_method"),
+    confidence_point: parseFloat(f.get("confidence_point")),
+    stability: f.get("stability"),
+  };
+  const sd = f.get("source_description"); if (sd) body.source_description = sd;
+  const tc = f.get("tool_call_id"); if (tc) body.tool_call_id = tc;
+  const sn = f.get("stipulation_note"); if (sn) body.stipulation_note = sn;
+  const ic = (f.get("input_claim_ids") || "").split(",").map(s=>s.trim()).filter(Boolean);
+  if (ic.length) body.input_claim_ids = ic;
+  try {
+    const r = await api("POST", "/principal/claims", body);
+    toast(`Claim created: ${r.claim_id.slice(0,8)}…`);
+    e.target.reset();
+    updateClaimHint();
+    loadClaims();
+  } catch (err) { toast(err.message, false); }
+};
+
+// ── LLM agent: produce claim from context ────────────
+$("#inferForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const ctx = e.target.context.value.trim();
+  if (!ctx) return;
+  const out = $("#inferResult");
+  out.classList.remove("hidden");
+  out.className = "mt-3 border rounded bg-amber-50 p-3 text-sm";
+  out.textContent = "Calling LLM…";
+  try {
+    const r = await api("POST", "/principal/agent/infer", {
+      context: ctx,
+      input_claim_ids: [...selectedClaims],
+    });
+    out.className = "mt-3 border rounded bg-emerald-50 p-3 text-sm";
+    out.innerHTML = `
+      <div class="font-medium text-emerald-900 mb-1">Agent produced claim ${r.claim_id.slice(0,8)}…</div>
+      <div class="mb-2">${escapeHtml(r.gloss)}</div>
+      <div class="text-xs text-slate-600">
+        <span class="pill bg-slate-200">${r.modality}</span>
+        <span class="pill bg-slate-200 ml-1">${r.epistemic_method}</span>
+        <span class="pill bg-slate-200 ml-1">${r.stability}</span>
+        <span class="ml-2">confidence: ${r.confidence_point}</span>
+      </div>`;
+    e.target.reset();
+    loadClaims();
+  } catch (err) {
+    out.className = "mt-3 border rounded bg-rose-50 p-3 text-sm text-rose-800";
+    out.textContent = err.message;
+  }
+};
+
+// ── Bundles ──────────────────────────────────────────
+const expandedBundles = new Set();
+async function loadBundles() {
+  try {
+    const bundles = await api("GET", "/principal/bundles");
+    const body = $("#bundleBody");
+    body.innerHTML = bundles.length ? bundles.map(b => `
+      <tr class="border-b hover:bg-slate-50 cursor-pointer" data-toggle-bundle="${b.id}">
+        <td class="py-1 max-w-xs truncate" title="${escapeHtml(b.description || '')}">
+          <span class="text-slate-400 mr-1 inline-block w-3" data-caret="${b.id}">▸</span>
+          ${escapeHtml(b.label || '—')}
+        </td>
+        <td><span class="pill bg-slate-200">${b.mode}</span></td>
+        <td>${b.member_count}</td>
+        <td class="text-xs text-slate-500">${b.created_at.slice(0, 19).replace('T', ' ')}</td>
+        <td class="font-mono text-xs text-slate-500">${b.id.slice(0, 8)}</td>
+        <td><button class="text-blue-600 text-xs" data-copy-bundle="${b.id}">copy id</button></td>
+      </tr>
+      <tr data-detail="${b.id}" class="hidden bg-slate-50 border-b">
+        <td colspan="6" class="p-3"><div class="text-slate-500 text-xs">Loading…</div></td>
+      </tr>`).join("") : `<tr><td colspan="6" class="py-3 text-slate-500">No bundles yet.</td></tr>`;
+    $$("#bundleBody [data-copy-bundle]").forEach(btn => btn.onclick = (e) => {
+      e.stopPropagation();
+      navigator.clipboard.writeText(btn.dataset.copyBundle);
+      toast("Bundle ID copied");
+    });
+    $$("#bundleBody [data-toggle-bundle]").forEach(row => row.onclick = () => toggleBundleDetail(row.dataset.toggleBundle));
+    expandedBundles.forEach(id => loadBundleDetail(id, true));
+  } catch (err) { toast(err.message, false); }
+}
+
+async function toggleBundleDetail(bundleId) {
+  const detailRow = document.querySelector(`tr[data-detail="${bundleId}"]`);
+  const caret = document.querySelector(`[data-caret="${bundleId}"]`);
+  if (!detailRow.classList.contains("hidden")) {
+    detailRow.classList.add("hidden");
+    expandedBundles.delete(bundleId);
+    if (caret) caret.textContent = "▸";
+    return;
+  }
+  expandedBundles.add(bundleId);
+  if (caret) caret.textContent = "▾";
+  detailRow.classList.remove("hidden");
+  await loadBundleDetail(bundleId, false);
+}
+
+async function loadBundleDetail(bundleId, showRow) {
+  const detailRow = document.querySelector(`tr[data-detail="${bundleId}"]`);
+  const caret = document.querySelector(`[data-caret="${bundleId}"]`);
+  if (!detailRow) return;
+  if (showRow) {
+    detailRow.classList.remove("hidden");
+    if (caret) caret.textContent = "▾";
+  }
+  const cell = detailRow.querySelector("td");
+  try {
+    const b = await api("GET", `/principal/bundles/${bundleId}`);
+    const claimsTable = b.members.length ? `
+      <div class="mt-2">
+        <div class="text-[10px] uppercase text-slate-500 mb-1">Claims (${b.members.length})</div>
+        <table class="w-full text-sm bg-white border rounded">
+          <thead class="text-left text-slate-500 text-xs border-b">
+            <tr><th class="px-2 py-1">Gloss</th><th class="px-2">Modality</th><th class="px-2">Method</th><th class="px-2">Stability</th><th class="px-2">Conf.</th><th class="px-2">ID</th></tr>
+          </thead>
+          <tbody>
+            ${b.members.map(m => `
+              <tr class="border-b last:border-0 hover:bg-slate-50">
+                <td class="px-2 py-1">${escapeHtml(m.gloss)}${m.source_description ? `<div class="text-xs text-slate-500">source: ${escapeHtml(m.source_description)}</div>` : ""}</td>
+                <td class="px-2"><span class="pill bg-slate-200">${m.modality}</span></td>
+                <td class="px-2 text-xs">${m.epistemic_method}</td>
+                <td class="px-2 text-xs">${m.stability}</td>
+                <td class="px-2 text-xs">${m.confidence_point}</td>
+                <td class="px-2 font-mono text-xs text-slate-500">${m.claim_id.slice(0, 8)}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>` : "<div class='text-slate-500 text-xs mt-2'>No claims in this bundle.</div>";
+    const grantsBlock = b.grants.length ? `
+      <div class="mt-3">
+        <div class="text-[10px] uppercase text-slate-500 mb-1">Grants referencing this bundle (${b.grants.length})</div>
+        <ul class="text-xs space-y-1">
+          ${b.grants.map(g => `
+            <li class="flex justify-between">
+              <span><span class="font-mono">${g.id.slice(0,8)}</span> → <span class="font-mono">${escapeHtml(g.audience_principal_id)}</span> ${g.purpose ? `<span class="text-slate-500">(${escapeHtml(g.purpose)})</span>` : ""}</span>
+              <span>${g.revoked ? '<span class="pill bg-rose-100 text-rose-800">revoked</span>' : '<span class="pill bg-emerald-100 text-emerald-800">active</span>'}</span>
+            </li>`).join("")}
+        </ul>
+      </div>` : "<div class='text-slate-400 text-xs mt-3'>No grants reference this bundle yet.</div>";
+    cell.innerHTML = `
+      <div class="space-y-1">
+        ${b.description ? `<div class="text-sm">${escapeHtml(b.description)}</div>` : ""}
+        <div class="text-xs text-slate-500">content_hash: <span class="font-mono">${b.content_hash || '—'}</span></div>
+        ${claimsTable}
+        ${grantsBlock}
+      </div>`;
+  } catch (err) {
+    cell.innerHTML = `<div class="text-rose-600 text-xs">Failed to load: ${escapeHtml(err.message)}</div>`;
+  }
+}
+$("#refreshBundles").onclick = loadBundles;
+$("#bundleForm").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!selectedClaims.size) return toast("Select at least one claim first.", false);
+  const f = new FormData(e.target);
+  const body = {
+    mode: f.get("mode"),
+    claim_ids: [...selectedClaims],
+    label: f.get("label") || null,
+    description: f.get("description") || null,
+  };
+  try {
+    const r = await api("POST", "/principal/bundles", body);
+    toast(`Bundle created: ${r.bundle_id.slice(0,8)}…`);
+    loadBundles();
+  } catch (err) { toast(err.message, false); }
+};
+
+// ── Grants ───────────────────────────────────────────
+async function loadGrants() {
+  try {
+    const grants = await api("GET", "/principal/grants");
+    const body = $("#grantBody");
+    body.innerHTML = grants.length ? grants.map(g => {
+      const caps = ["read","integrate","derive","reshare"]
+        .filter(k => g["can_" + k]).map(k => `<span class="pill bg-slate-200 mr-1">${k}</span>`).join("");
+      const status = g.revoked
+        ? '<span class="pill bg-rose-100 text-rose-800">revoked</span>'
+        : '<span class="pill bg-emerald-100 text-emerald-800">active</span>';
+      const expiry = g.valid_until ? g.valid_until.slice(0, 10) : "—";
+      return `
+        <tr class="border-b hover:bg-slate-50">
+          <td class="py-1 font-mono text-xs">${escapeHtml(g.audience_principal_id)}</td>
+          <td class="font-mono text-xs text-slate-500">${g.bundle_id.slice(0, 8)}</td>
+          <td>${caps || '<span class="text-slate-400">none</span>'}</td>
+          <td class="text-xs">${escapeHtml(g.purpose || '—')}</td>
+          <td class="text-xs text-slate-500">${expiry}</td>
+          <td>${status}</td>
+          <td>
+            <button class="text-blue-600 text-xs mr-2" data-copy-grant="${g.id}">copy</button>
+            ${g.revoked ? "" : `<button class="text-rose-600 text-xs" data-revoke="${g.id}">revoke</button>`}
+          </td>
+        </tr>`;
+    }).join("") : `<tr><td colspan="7" class="py-3 text-slate-500">No grants yet.</td></tr>`;
+    $$("#grantBody [data-copy-grant]").forEach(btn => btn.onclick = () => {
+      navigator.clipboard.writeText(btn.dataset.copyGrant); toast("Grant ID copied");
+    });
+    $$("#grantBody [data-revoke]").forEach(btn => btn.onclick = async () => {
+      try {
+        await api("DELETE", `/principal/grants/${btn.dataset.revoke}`);
+        toast("Grant revoked");
+        loadGrants();
+      } catch (err) { toast(err.message, false); }
+    });
+  } catch (err) { toast(err.message, false); }
+}
+$("#refreshGrants").onclick = loadGrants;
+$("#grantForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = {
+    audience_principal_id: f.get("audience_principal_id"),
+    bundle_id: f.get("bundle_id"),
+    can_read: f.get("can_read") === "on",
+    can_integrate: f.get("can_integrate") === "on",
+    can_derive: f.get("can_derive") === "on",
+    can_reshare: f.get("can_reshare") === "on",
+    purpose: f.get("purpose") || null,
+    valid_until: f.get("valid_until") || null,
+    depth_limit: f.get("depth_limit") ? parseInt(f.get("depth_limit")) : null,
+  };
+  try {
+    const r = await api("POST", "/principal/grants", body);
+    toast(`Grant issued: ${r.grant_id.slice(0,8)}…`);
+    loadGrants();
+  } catch (err) { toast(err.message, false); }
+};
+
+// ── Exchanges ────────────────────────────────────────
+$("#exchangeForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  let stubs;
+  try { stubs = JSON.parse(f.get("concept_stubs") || "[]"); }
+  catch { return toast("concept_stubs is not valid JSON", false); }
+  const body = {
+    counterparty_id: f.get("counterparty_id"),
+    bundle_id: f.get("bundle_id"),
+    grant_id: f.get("grant_id"),
+    concept_stubs: stubs,
+  };
+  try {
+    const r = await api("POST", "/principal/exchanges", body);
+    toast(`Exchange initiated: ${r.exchange_id}`);
+  } catch (err) { toast(err.message, false); }
+};
+
+// ── Audit ────────────────────────────────────────────
+async function loadAudit() {
+  try {
+    const events = await api("GET", "/principal/audit?limit=100");
+    $("#auditBody").innerHTML = events.length ? events.map(e => `
+      <div class="border rounded p-2 bg-slate-50">
+        <div class="flex justify-between text-xs text-slate-500">
+          <span><span class="pill bg-slate-200">${e.event_type}</span> by ${escapeHtml(e.actor || "—")}</span>
+          <span>${e.created_at}</span>
+        </div>
+        <div class="text-xs mt-1 text-slate-400">chain_hash: ${e.chain_hash ? e.chain_hash.slice(0,16) + "…" : "—"}</div>
+        <pre class="text-xs mt-1">${escapeHtml(JSON.stringify(e.payload, null, 2))}</pre>
+      </div>`).join("") : "<div class='text-slate-500 text-sm'>No audit events yet.</div>";
+  } catch (err) { toast(err.message, false); }
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+// ── Settings page ────────────────────────────────────
+function loadSettings() {
+  $("#apiBase").value = getApiBase();
+  $("#sessOrigin").textContent = window.location.origin;
+  $("#sessBase").textContent = getApiBase() || "(same origin: " + window.location.origin + ")";
+  $("#resolvedBase").textContent = getApiBase() || window.location.origin;
+  $("#connStatus").innerHTML = "";
+}
+$("#settingsForm").onsubmit = (e) => {
+  e.preventDefault();
+  const v = $("#apiBase").value.trim().replace(/\/+$/, "");
+  if (v) localStorage.setItem(LS_KEY, v); else localStorage.removeItem(LS_KEY);
+  loadSettings();
+  toast("Settings saved");
+  loadHealth();
+};
+$("#resetSettings").onclick = () => {
+  localStorage.removeItem(LS_KEY);
+  loadSettings();
+  toast("Reset to same-origin");
+  loadHealth();
+};
+$("#testConn").onclick = async () => {
+  const status = $("#connStatus");
+  status.innerHTML = "<span class='text-slate-500'>Testing…</span>";
+  try {
+    const t0 = performance.now();
+    const h = await api("GET", "/health");
+    const ms = Math.round(performance.now() - t0);
+    status.innerHTML = `<span class="text-emerald-700">Connected in ${ms}ms — principal: <code>${escapeHtml(h.principal_id)}</code></span>`;
+    $("#sessPrincipal").textContent = h.principal_id;
+  } catch (err) {
+    status.innerHTML = `<span class="text-rose-600">Failed: ${escapeHtml(err.message)}</span>`;
+  }
+};
+$("#clearLog").onclick = () => { netLog.length = 0; renderNetLog(); };
+
+// ── Initial load ─────────────────────────────────────
+loadHealth().then(() => {
+  // Refresh settings principal display once health is known
+  api("GET", "/health").then(h => { $("#sessPrincipal").textContent = h.principal_id; }).catch(()=>{});
+});
+loadClaims();
+</script>
+</body>
+</html>
